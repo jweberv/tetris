@@ -1,0 +1,65 @@
+pipeline:
+  id: pipeline_jweberv_tetris_build_5f00
+  name: pipeline_jweberv_tetris_build_5f00
+  stages:
+    - name: Build and Test
+      id: build_and_test
+      runtime: cloud
+      platform:
+        os: linux
+        arch: amd64
+      clone:
+        enabled: true
+      cache:
+        enabled: true
+      steps:
+        - name: Setup Node
+          id: setup_node
+          run:
+            shell: bash
+            script: |-
+              set -e
+              NODE_VERSION=20
+              wget -q "https://nodejs.org/dist/latest-v${NODE_VERSION}.x/node-v${NODE_VERSION}.13.1-linux-x64.tar.xz" -O /tmp/node.tar.xz
+              sudo rm -rf /opt/node
+              sudo mkdir -p /opt/node
+              sudo tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1
+              export PATH="/opt/node/bin:${PATH}"
+              node --version | grep -q "^v${NODE_VERSION}\." || { echo "Node version mismatch"; exit 1; }
+              npm --version
+        - name: Install Dependencies
+          id: install_deps
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:${PATH}"
+              npm ci
+        - name: Build
+          id: build
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:${PATH}"
+              npm run build
+        - name: Install Playwright Browsers
+          id: install_browsers
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:${PATH}"
+              npx playwright install --with-deps
+        - name: Run E2E Tests
+          id: run_e2e_tests
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:${PATH}"
+              export CI=true
+              mkdir -p .harness/reports
+              PLAYWRIGHT_JUNIT_OUTPUT_NAME=.harness/reports/junit.xml npx playwright test --reporter=junit
+            report:
+              type: junit
+              paths:
+                - .harness/reports/junit.xml
+  tags:
+    onboarding: "true"
